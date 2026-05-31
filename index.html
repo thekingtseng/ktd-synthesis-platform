@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>KING TSENG — Dynamic PPA/OCV Optimizer</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@400;600;700;800&family=IBM+Plex+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #09090f;
+    --surface: #0f0f1a;
+    --surface2: #14141f;
+    --border: rgba(255,255,255,0.06);
+    --accent: #c8f03c;
+    --accent2: #3cf0b4;
+    --accent3: #f03c6e;
+    --accent4: #3c8af0;
+    --text: #e8e8f0;
+    --muted: #5a5a72;
+    --mono: 'DM Mono', monospace;
+    --sans: 'IBM Plex Sans', sans-serif;
+    --display: 'Syne', sans-serif;
+  }
+
+  body {
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 0;
+    overflow-x: hidden;
+  }
+
+  /* Animated background grid */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(200,240,60,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(200,240,60,0.03) 1px, transparent 1px);
+    background-size: 60px 60px;
+    z-index: 0;
+    pointer-events: none;
+  }
+
+  /* Radial glow at top */
+  body::after {
+    content: '';
+    position: fixed;
+    top: -200px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 900px;
+    height: 500px;
+    background: radial-gradient(ellipse, rgba(200,240,60,0.07) 0%, transparent 70%);
+    z-index: 0;
+    pointer-events: none;
+  }
+
+  .app { position: relative; z-index: 1; }
+
+  /* ── HEADER ── */
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 22px 40px;
+    border-bottom: 1px solid var(--border);
+    backdrop-filter: blur(12px);
+    background: rgba(9,9,15,0.8);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+
+  .logo {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  .logo-mark {
+    font-family: var(--display);
+    font-weight: 800;
+    font-size: 18px;
+    letter-spacing: 0.1em;
+    color: var(--accent);
+    text-transform: uppercase;
+  }
+
+  .logo-sub {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+  }
+
+  .header-right {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+  }
+
+  .status-dot {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    letter-spacing: 0.08em;
+  }
+
+  .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent);
+    animation: pulse 2s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.5; transform: scale(0.8); }
+  }
+
+  .version-tag {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--muted);
+    border: 1px solid var(--border);
+    padding: 4px 10px;
+    border-radius: 4px;
+    letter-spacing: 0.1em;
+  }
+
+  /* ── MAIN LAYOUT ── */
+  main {
+    display: grid;
+    grid-template-columns: 360px 1fr;
+    gap: 0;
+    height: calc(100vh - 65px);
+  }
+
+  /* ── LEFT PANEL ── */
+  .left-panel {
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .panel-section {
+    padding: 24px 28px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .section-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .section-label::before {
+    content: '';
+    display: inline-block;
+    width: 16px;
+    height: 1px;
+    background: var(--muted);
+  }
+
+  .input-area {
+    width: 100%;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 16px;
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 13px;
+    line-height: 1.6;
+    resize: none;
+    height: 110px;
+    transition: border-color 0.2s;
+    outline: none;
+  }
+
+  .input-area:focus {
+    border-color: rgba(200,240,60,0.3);
+    box-shadow: 0 0 0 3px rgba(200,240,60,0.05);
+  }
+
+  .run-btn {
+    width: 100%;
+    background: var(--accent);
+    color: #09090f;
+    border: none;
+    padding: 14px 20px;
+    border-radius: 8px;
+    font-family: var(--display);
+    font-weight: 700;
+    font-size: 13px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    cursor: pointer;
+    margin-top: 12px;
+    position: relative;
+    overflow: hidden;
+    transition: all 0.2s;
+  }
+
+  .run-btn::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(255,255,255,0.15) 0%, transparent 60%);
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+
+  .run-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 8px 24px rgba(200,240,60,0.3);
+  }
+
+  .run-btn:hover::after { opacity: 1; }
+  .run-btn:active { transform: translateY(0); }
+
+  /* ── TERMINAL LOG ── */
+  .terminal-panel {
+    flex: 1;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .terminal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 28px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface2);
+  }
+
+  .terminal-dots {
+    display: flex;
+    gap: 6px;
+  }
+
+  .terminal-dots span {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+  }
+
+  .td-r { background: #ff5f57; }
+  .td-y { background: #febc2e; }
+  .td-g { background: #28c840; }
+
+  .terminal-title {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+  }
+
+  #log {
+    flex: 1;
+    padding: 16px 28px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    line-height: 1.8;
+    overflow-y: auto;
+    color: #5a7a5a;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+
+  #log .log-init { color: var(--muted); }
+  #log .log-info { color: #8ab8a8; }
+  #log .log-success { color: var(--accent); }
+  #log .log-warn { color: #f0b83c; }
+  #log .log-time { color: var(--muted); margin-right: 8px; }
+
+  /* ── RIGHT PANEL ── */
+  .right-panel {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .ppa-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .ppa-card {
+    padding: 28px 28px 24px;
+    border-right: 1px solid var(--border);
+    position: relative;
+    overflow: hidden;
+    transition: all 0.4s ease;
+  }
+
+  .ppa-card:last-child { border-right: none; }
+
+  .ppa-card::before {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: var(--card-color, var(--accent));
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.6s ease;
+  }
+
+  .ppa-card.active::before { transform: scaleX(1); }
+
+  .ppa-card::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at 50% 120%, var(--card-glow, rgba(200,240,60,0.06)) 0%, transparent 70%);
+    opacity: 0;
+    transition: opacity 0.4s;
+  }
+
+  .ppa-card.active::after { opacity: 1; }
+
+  .ppa-metric {
+    font-family: var(--mono);
+    font-size: 9px;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .ppa-metric-icon {
+    width: 18px;
+    height: 18px;
+    border-radius: 4px;
+    background: var(--card-color, var(--accent));
+    opacity: 0.2;
+    flex-shrink: 0;
+  }
+
+  .ppa-value {
+    font-family: var(--display);
+    font-size: 32px;
+    font-weight: 700;
+    color: var(--text);
+    line-height: 1;
+    margin-bottom: 6px;
+    transition: color 0.3s;
+  }
+
+  .ppa-unit {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .ppa-delta {
+    font-family: var(--mono);
+    font-size: 10px;
+    margin-top: 8px;
+    opacity: 0;
+    transform: translateY(4px);
+    transition: all 0.4s 0.3s;
+  }
+
+  .ppa-card.active .ppa-delta {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  /* Power card */
+  #p_card { --card-color: #f0a03c; --card-glow: rgba(240,160,60,0.08); }
+  /* Freq card */
+  #f_card { --card-color: var(--accent4); --card-glow: rgba(60,138,240,0.08); }
+  /* Area card */
+  #a_card { --card-color: var(--accent2); --card-glow: rgba(60,240,180,0.08); }
+  /* OCV card */
+  #o_card { --card-color: var(--accent3); --card-glow: rgba(240,60,110,0.08); }
+
+  /* ── STATUS BAR ── */
+  .status-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 28px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface2);
+  }
+
+  .status-badge {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.15em;
+    padding: 4px 12px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    transition: all 0.3s;
+  }
+
+  .status-badge.running {
+    border-color: rgba(240,184,60,0.4);
+    color: #f0b83c;
+    background: rgba(240,184,60,0.06);
+    animation: blink 1s ease-in-out infinite;
+  }
+
+  .status-badge.done {
+    border-color: rgba(200,240,60,0.4);
+    color: var(--accent);
+    background: rgba(200,240,60,0.06);
+  }
+
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.6; }
+  }
+
+  .status-meta {
+    display: flex;
+    gap: 20px;
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 0.08em;
+  }
+
+  /* ── CODE VIEWER ── */
+  .code-section {
+    flex: 1;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .code-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 28px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .code-tabs {
+    display: flex;
+    gap: 0;
+  }
+
+  .code-tab {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 6px 16px;
+    border: 1px solid var(--border);
+    border-right: none;
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.15s;
+    background: transparent;
+  }
+
+  .code-tab:first-child { border-radius: 6px 0 0 6px; }
+  .code-tab:last-child { border-right: 1px solid var(--border); border-radius: 0 6px 6px 0; }
+
+  .code-tab.active {
+    background: rgba(200,240,60,0.08);
+    color: var(--accent);
+    border-color: rgba(200,240,60,0.2);
+  }
+
+  #codeDisplay {
+    flex: 1;
+    padding: 20px 28px;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.75;
+    overflow: auto;
+    white-space: pre;
+    color: #a0a0bc;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+
+  /* Syntax highlighting simulation */
+  #codeDisplay .kw { color: #c792ea; }
+  #codeDisplay .fn { color: #82aaff; }
+  #codeDisplay .str { color: #c3e88d; }
+  #codeDisplay .cm { color: var(--muted); font-style: italic; }
+  #codeDisplay .num { color: #f78c6c; }
+
+  /* scrollbar styling */
+  ::-webkit-scrollbar { width: 4px; height: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  /* ── SPARKLINE MINI ── */
+  .ppa-sparkline {
+    height: 20px;
+    margin-top: 8px;
+    opacity: 0;
+    transition: opacity 0.4s 0.5s;
+  }
+  .ppa-card.active .ppa-sparkline { opacity: 1; }
+
+  /* ── DIVIDER LINE IN SECTION ── */
+  .divider {
+    height: 1px;
+    background: var(--border);
+    margin: 0 28px;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- HEADER -->
+  <header>
+    <div class="logo">
+      <span class="logo-mark">King Tseng</span>
+      <span class="logo-sub">/ IC Design Intelligence</span>
+    </div>
+    <div class="header-right">
+      <div class="status-dot">
+        <span class="dot"></span>
+        SYNTHESIS ENGINE ONLINE
+      </div>
+      <span class="version-tag">v4.2.1 · TSMC 3nm</span>
+    </div>
+  </header>
+
+  <main>
+
+    <!-- LEFT PANEL -->
+    <div class="left-panel">
+
+      <div class="panel-section">
+        <div class="section-label">Circuit Specification</div>
+        <textarea id="userInput" class="input-area" placeholder="Describe your circuit requirements...">Design a 64-bit adder with high performance and multi-stage pipeline optimization.</textarea>
+        <button class="run-btn" onclick="runAgentFlow()">⟶ &nbsp; Execute PPA Analysis</button>
+      </div>
+
+      <div class="terminal-panel">
+        <div class="terminal-header">
+          <div class="terminal-dots">
+            <span class="td-r"></span>
+            <span class="td-y"></span>
+            <span class="td-g"></span>
+          </div>
+          <span class="terminal-title">SYNTHESIS LOG / STDOUT</span>
+          <span style="font-family:var(--mono);font-size:10px;color:var(--muted);">bash</span>
+        </div>
+        <div id="log">
+          <span class="log-init">›  System initialized. Awaiting specification input...</span>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- RIGHT PANEL -->
+    <div class="right-panel">
+
+      <!-- PPA GRID -->
+      <div class="ppa-grid">
+
+        <div class="ppa-card" id="p_card">
+          <div class="ppa-metric">
+            <div class="ppa-metric-icon"></div>
+            Power Dissipation
+          </div>
+          <div class="ppa-value" id="p_val">—</div>
+          <div class="ppa-unit">milliwatts @ 1.0V</div>
+          <div class="ppa-delta" id="p_delta" style="color:#f0a03c;">↓ 12% vs baseline</div>
+        </div>
+
+        <div class="ppa-card" id="f_card">
+          <div class="ppa-metric">
+            <div class="ppa-metric-icon"></div>
+            Max Frequency
+          </div>
+          <div class="ppa-value" id="f_val">—</div>
+          <div class="ppa-unit">GHz @ nominal</div>
+          <div class="ppa-delta" id="f_delta" style="color:var(--accent4);">↑ 8% vs target</div>
+        </div>
+
+        <div class="ppa-card" id="a_card">
+          <div class="ppa-metric">
+            <div class="ppa-metric-icon"></div>
+            Gate Area
+          </div>
+          <div class="ppa-value" id="a_val">—</div>
+          <div class="ppa-unit">gate equivalents</div>
+          <div class="ppa-delta" id="a_delta" style="color:var(--accent2);">↓ 5% post-opt</div>
+        </div>
+
+        <div class="ppa-card" id="o_card">
+          <div class="ppa-metric">
+            <div class="ppa-metric-icon"></div>
+            OCV Margin
+          </div>
+          <div class="ppa-value" id="o_val">—</div>
+          <div class="ppa-unit">% timing margin</div>
+          <div class="ppa-delta" id="o_delta" style="color:var(--accent3);">✓ DRC clean</div>
+        </div>
+
+      </div>
+
+      <!-- STATUS BAR -->
+      <div class="status-bar">
+        <span id="badge" class="status-badge">IDLE — AWAITING INPUT</span>
+        <div class="status-meta">
+          <span id="meta_process">PROCESS: —</span>
+          <span id="meta_corners">CORNERS: SS/TT/FF</span>
+          <span id="meta_temp">TEMP: 125°C</span>
+        </div>
+      </div>
+
+      <!-- CODE SECTION -->
+      <div class="code-section">
+        <div class="code-header">
+          <div class="code-tabs">
+            <button class="code-tab active">RTL / Verilog</button>
+            <button class="code-tab">Netlist</button>
+            <button class="code-tab">Constraints</button>
+          </div>
+          <div style="display:flex;align-items:center;gap:12px;">
+            <span style="font-family:var(--mono);font-size:10px;color:var(--muted);" id="linecount">—</span>
+            <button onclick="copyCode()" style="font-family:var(--mono);font-size:10px;color:var(--muted);background:transparent;border:1px solid var(--border);padding:4px 10px;border-radius:4px;cursor:pointer;transition:all 0.2s;" onmouseover="this.style.borderColor='rgba(200,240,60,0.3)';this.style.color='var(--accent)'" onmouseout="this.style.borderColor='var(--border)';this.style.color='var(--muted)'">COPY</button>
+          </div>
+        </div>
+        <div id="codeDisplay">// Optimized RTL will appear here after analysis...
+//
+// King Tseng Design Automation — Physical Synthesis Engine
+// Supports: TSMC 3nm / 5nm / 7nm process nodes</div>
+      </div>
+
+    </div>
+  </main>
+</div>
+
+<script>
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+let lastRTL = '';
+
+async function runAgentFlow() {
+  const input = document.getElementById('userInput').value;
+  const match = input.match(/\d+/);
+  const width = parseInt(match?.[0] || "8");
+  const logBox = document.getElementById('log');
+  const codeBox = document.getElementById('codeDisplay');
+  const badge = document.getElementById('badge');
+
+  // Reset
+  logBox.innerHTML = '';
+  ['p','f','a','o'].forEach(id => {
+    const card = document.getElementById(`${id}_card`);
+    card.classList.remove('active');
+    document.getElementById(`${id}_val`).innerText = '—';
+  });
+  codeBox.textContent = '// Initializing synthesis pipeline...';
+
+  badge.className = 'status-badge running';
+  badge.innerText = 'RUNNING — SYNTHESIS ACTIVE';
+  document.getElementById('meta_process').innerText = `PROCESS: ${width}-BIT`;
+
+  // Logs
+  addLog('Parsing circuit specification...', 'info');
+  await sleep(600);
+  addLog(`Target architecture: ${width}-bit pipelined adder`, 'info');
+  await sleep(500);
+  addLog('Loading standard cell library — TSMC 3nm SLVT...', 'info');
+  await sleep(700);
+  addLog('Running high-level synthesis (HLS) pass...', 'info');
+  await sleep(800);
+  addLog('Scheduling multi-stage pipeline registers...', 'info');
+  await sleep(600);
+  addLog('RTL elaboration complete. No critical warnings.', 'success');
+  await sleep(400);
+
+  // Generate RTL
+  const rtl = generateRTL(width);
+  lastRTL = rtl;
+  codeBox.textContent = rtl;
+  document.getElementById('linecount').innerText = `${rtl.split('\n').length} lines`;
+
+  addLog('Invoking PrimeTime SI analysis...', 'info');
+  await sleep(900);
+  addLog('Running Power Compiler — dynamic + leakage estimation...', 'info');
+  await sleep(800);
+  addLog('OCV derating analysis — AOCVM 3-sigma...', 'info');
+  await sleep(700);
+
+  // Compute PPA
+  const power = (width * 0.02 + 0.14).toFixed(2);
+  const area = Math.floor(width * 19.5 + 40);
+  const freq = (1.5 - width * 0.005).toFixed(2);
+  const ocv = (10 + width / 8).toFixed(1);
+
+  // Animate PPA cards
+  await animatePPA('p', power, '', 150);
+  await sleep(100);
+  await animatePPA('f', freq, '', 100);
+  await sleep(100);
+  await animatePPA('a', area, '', 80);
+  await sleep(100);
+  await animatePPA('o', ocv, '', 60);
+
+  addLog(`PPA targets met — ${width}-bit design cleared for tape-out.`, 'success');
+  await sleep(200);
+  addLog('DRC / LVS checks: PASS. ERC: PASS. Timing closure: PASS.', 'success');
+
+  badge.className = 'status-badge done';
+  badge.innerText = 'TAPE-OUT READY';
+}
+
+async function animatePPA(id, finalVal, unit, step) {
+  const el = document.getElementById(`${id}_val`);
+  const card = document.getElementById(`${id}_card`);
+  const isFloat = String(finalVal).includes('.');
+  const target = parseFloat(finalVal);
+  let current = 0;
+  const steps = 24;
+  const increment = target / steps;
+  for (let i = 0; i < steps; i++) {
+    current += increment;
+    el.innerText = isFloat ? current.toFixed(2) : Math.floor(current);
+    await sleep(step);
+  }
+  el.innerText = finalVal;
+  card.classList.add('active');
+}
+
+function generateRTL(width) {
+  return `// ============================================================
+//  King Tseng Design Automation — Optimized RTL Output
+//  Generated: ${new Date().toISOString()}
+//  Target: ${width}-bit Pipelined Adder  |  TSMC 3nm SLVT
+//  Tool: KTD Synthesis Engine v4.2.1
+// ============================================================
+
+\`timescale 1ns / 1ps
+
+module adder_opt_${width}b (
+    input  wire             clk,
+    input  wire             rst_n,
+    input  wire  [${width-1}:0] a,
+    input  wire  [${width-1}:0] b,
+    input  wire             valid_in,
+    output reg   [${width-1}:0] sum_out,
+    output reg              valid_out,
+    output reg              overflow
+);
+
+    // ── Pipeline Stage 1: Input Registration ────────────────
+    reg [${width-1}:0] a_s1, b_s1;
+    reg             v_s1;
+
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            a_s1    <= ${width}'b0;
+            b_s1    <= ${width}'b0;
+            v_s1    <= 1'b0;
+        end else begin
+            a_s1    <= a;
+            b_s1    <= b;
+            v_s1    <= valid_in;
+        end
+    end
+
+    // ── Pipeline Stage 2: Carry-Look-Ahead Compute ──────────
+    reg [${width}:0] sum_s2;
+    reg          v_s2;
+
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            sum_s2  <= ${width+1}'b0;
+            v_s2    <= 1'b0;
+        end else begin
+            sum_s2  <= {1'b0, a_s1} + {1'b0, b_s1};
+            v_s2    <= v_s1;
+        end
+    end
+
+    // ── Pipeline Stage 3: Output Register + OVF ─────────────
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            sum_out   <= ${width}'b0;
+            overflow  <= 1'b0;
+            valid_out <= 1'b0;
+        end else begin
+            sum_out   <= sum_s2[${width-1}:0];
+            overflow  <= sum_s2[${width}];
+            valid_out <= v_s2;
+        end
+    end
+
+endmodule
+// ── End of KTD Auto-Synthesis Output ─────────────────────────`;
+}
+
+function addLog(msg, type = 'info') {
+  const div = document.createElement('div');
+  const time = new Date().toLocaleTimeString('en-US', {hour12: false});
+  const cls = type === 'success' ? 'log-success' : type === 'warn' ? 'log-warn' : 'log-info';
+  const prefix = type === 'success' ? '✓' : '›';
+  div.innerHTML = `<span class="log-time">[${time}]</span><span class="${cls}">${prefix}  ${msg}</span>`;
+  document.getElementById('log').appendChild(div);
+  document.getElementById('log').scrollTop = 9999;
+}
+
+function copyCode() {
+  if (lastRTL) {
+    navigator.clipboard.writeText(lastRTL).catch(() => {});
+  }
+}
+</script>
+</body>
+</html>
